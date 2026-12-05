@@ -68,6 +68,27 @@ footer{text-align:center;margin-top:20px}
 dialog{border:0;border-radius:20px;padding:22px;width:min(380px,calc(100% - 32px));background:#fff;color:var(--ink)}
 dialog::backdrop{background:rgba(11,26,107,.7)}
 dialog h2{font-size:1.3rem;color:var(--blue);margin-bottom:4px}
+
+dialog#dlgWin{background:linear-gradient(160deg,#182CA0,#0B1A6B 70%);color:#fff;text-align:center;padding:22px 18px 20px;width:min(420px,calc(100% - 24px));max-height:94vh;overflow-x:hidden}
+#confetti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9}
+.gift{font-size:3rem;line-height:1;animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px) scale(1.1)}}
+.shine{font-size:2.1rem;letter-spacing:.06em;margin:6px 0;background:linear-gradient(90deg,#fff 20%,#F5C542 50%,#fff 80%);background-size:200%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:sh 2.2s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+#winSub{margin:0;opacity:.92}
+.wheelwrap{position:relative;width:min(300px,70vw);margin:30px auto 20px;border-radius:50%;box-shadow:0 0 0 15px #0B1A6B,0 0 0 18px #fff,0 0 44px rgba(245,197,66,.55)}
+.wheelwrap canvas{width:100%;height:auto;display:block;position:relative;z-index:1;border-radius:50%}
+.wheelwrap::before,.wheelwrap::after{content:"";position:absolute;inset:-15px;border-radius:50%;-webkit-mask:radial-gradient(circle,transparent 90%,#000 91%);mask:radial-gradient(circle,transparent 90%,#000 91%);animation:blink .8s steps(1) infinite}
+.wheelwrap::before{background:repeating-conic-gradient(from 0deg,#F5C542 0 6deg,transparent 6deg 24deg)}
+.wheelwrap::after{background:repeating-conic-gradient(from 12deg,#F5C542 0 6deg,transparent 6deg 24deg);animation-delay:.4s}
+@keyframes blink{0%{opacity:1}50%{opacity:.2}}
+.ptr{position:absolute;top:-30px;left:50%;transform:translateX(-50%);z-index:3;border:14px solid transparent;border-top:28px solid #F5C542;border-bottom:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.prize{font-family:var(--serif);font-size:1.8rem;line-height:1.2;margin:8px 0 6px;animation:bob 1.2s ease-in-out infinite}
+.btn.spin{background:#F5C542;color:#0B1A6B;font-size:1.15rem;letter-spacing:.04em;animation:pulse 1.2s ease-in-out infinite;box-shadow:0 0 26px rgba(245,197,66,.6)}
+@keyframes pulse{50%{transform:scale(1.04)}}
+.btn.alt2{background:transparent;color:#fff;border:1.5px solid #fff;box-shadow:none}
+dialog#dlgWin .msg{color:#fff}
+@media (prefers-reduced-motion:reduce){.gift,.shine,.prize,.btn.spin,.wheelwrap::before,.wheelwrap::after{animation:none}}
 </style>
 </head>
 <body>
@@ -133,6 +154,18 @@ dialog h2{font-size:1.3rem;color:var(--blue);margin-bottom:4px}
   <button class="link" id="btnClose" style="display:block;margin:0 auto">Cerrar</button>
 </dialog>
 
+<dialog id="dlgWin">
+  <canvas id="confetti"></canvas>
+  <div class="gift" aria-hidden="true">🎁</div>
+  <h2 class="shine" id="winTitle">¡FELICIDADES!</h2>
+  <p id="winSub">Ganaste un premio sorpresa. ¡Gira la ruleta y descubre cuál!</p>
+  <div class="wheelwrap"><div class="ptr"></div><canvas id="wheel" width="300" height="300" aria-label="Ruleta de premios"></canvas></div>
+  <p class="prize" id="prizeName" hidden></p>
+  <button class="btn spin" id="btnSpin">¡GIRAR RULETA!</button>
+  <button class="btn alt2" id="btnWinClose" hidden>Cerrar</button>
+  <p class="msg" id="msgWin" role="status"></p>
+</dialog>
+
 <script>
 /* ====== CONFIGURACIÓN ======
    Pega aquí la URL de tu Apps Script publicado como "Aplicación web"
@@ -181,7 +214,12 @@ function render(){
   $('cStatus').innerHTML = falta>0
     ? 'Llevas <strong>'+client.sellos+' de '+MAX+'</strong> sellos. Te '+(falta===1?'falta 1':'faltan '+falta)+' para tu premio.'
     : '<strong>¡Completaste tus '+MAX+' sellos!</strong>';
-  $('cReward').hidden = client.sellos<MAX;
+  const R=$('cReward'); R.hidden=client.sellos<MAX;
+  if(!R.hidden){ R.textContent='';
+    if(client.premioPendiente){ R.append('Tu premio: ',Object.assign(document.createElement('b'),{textContent:client.premioPendiente}),'. Muestra esta tarjeta en recepción para canjearlo.'); }
+    else{ R.append('¡Tienes un premio sorpresa!'); const b=Object.assign(document.createElement('button'),{className:'btn',textContent:'Girar ruleta',onclick:openWin}); b.style.marginTop='10px'; R.append(b);
+      if(!shownWin){ shownWin=true; openWin(); } } }
+  else shownWin=false;
   $('cPrizes').textContent = client.premios>0 ? 'Premios canjeados: '+client.premios : 'Muestra esta tarjeta en cada visita para sumar tu sello.';
 }
 
@@ -238,6 +276,64 @@ async function staff(action,okText){
 }
 $('btnStamp').onclick=()=>staff('add_stamp','Sello sumado.');
 $('btnRedeem').onclick=()=>staff('redeem_reward','Premio canjeado. La tarjeta volvió a 0 sellos.');
+
+/* ====== RULETA ====== */
+const PRIZES=['15% de descuento','20% de descuento','25% de descuento','Lavado y secado de cabello','Corte de cabello'];
+const LABELS=[['15%','DESCUENTO'],['20%','DESCUENTO'],['25%','DESCUENTO'],['LAVADO','Y SECADO'],['CORTE','DE CABELLO']];
+const SL=['#182CA0','#FFFFFF','#182CA0','#FFFFFF','#0B1A6B'];
+const TAU=Math.PI*2, reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let rot=0, spinning=false, shownWin=false;
+const cv=$('wheel'), cx=cv.getContext('2d');
+function sizeWheel(){ const d=window.devicePixelRatio||1; cv.width=300*d; cv.height=300*d; cx.setTransform(d,0,0,d,0,0); }
+function drawWheel(){
+  cx.clearRect(0,0,300,300); const n=5,a=TAU/n;
+  for(let i=0;i<n;i++){
+    cx.beginPath(); cx.moveTo(150,150); cx.arc(150,150,148,rot+i*a,rot+(i+1)*a); cx.closePath(); cx.fillStyle=SL[i]; cx.fill();
+    cx.save(); cx.translate(150,150); cx.rotate(rot+(i+.5)*a); cx.textAlign='right'; cx.fillStyle=SL[i]==='#FFFFFF'?'#182CA0':'#fff';
+    cx.font='800 21px "Nunito Sans",sans-serif'; cx.fillText(LABELS[i][0],130,-2);
+    cx.font='700 10px "Nunito Sans",sans-serif'; cx.fillText(LABELS[i][1],130,13); cx.restore();
+  }
+  cx.beginPath(); cx.arc(150,150,148,0,TAU); cx.lineWidth=4; cx.strokeStyle='#fff'; cx.stroke();
+  cx.beginPath(); cx.arc(150,150,27,0,TAU); cx.fillStyle='#fff'; cx.fill(); cx.lineWidth=5; cx.strokeStyle='#182CA0'; cx.stroke();
+  cx.fillStyle='#182CA0'; cx.font='18px Marcellus,serif'; cx.textAlign='center'; cx.fillText('BL',150,156);
+}
+function animateTo(final,ms,done){ const s=rot,t0=performance.now();
+  (function f(t){ const p=Math.min(1,(t-t0)/ms), e=1-Math.pow(1-p,4); rot=s+(final-s)*e; drawWheel(); p<1?requestAnimationFrame(f):done(); })(t0); }
+
+/* Confeti */
+const cf=$('confetti'), cc=cf.getContext('2d'); let parts=[], raf=0;
+function burst(n){ if(reduce) return; cf.width=innerWidth; cf.height=innerHeight;
+  const cols=['#ffffff','#182CA0','#F5C542','#8FA2FF'];
+  for(let i=0;i<n;i++) parts.push({x:innerWidth/2,y:innerHeight*.32,vx:(Math.random()-.5)*18,vy:-Math.random()*17-4,w:6+Math.random()*6,h:8+Math.random()*8,r:Math.random()*6,vr:(Math.random()-.5)*.4,c:cols[i%4],l:150+Math.random()*70});
+  if(!raf) loop(); }
+function loop(){ cc.clearRect(0,0,cf.width,cf.height); parts=parts.filter(p=>p.l-->0&&p.y<cf.height+20);
+  parts.forEach(p=>{ p.vy+=.32; p.vx*=.99; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr; cc.save(); cc.translate(p.x,p.y); cc.rotate(p.r); cc.fillStyle=p.c; cc.fillRect(-p.w/2,-p.h/2,p.w,p.h); cc.restore(); });
+  raf=parts.length?requestAnimationFrame(loop):0; }
+
+function showResult(prize){
+  $('winTitle').textContent='¡GANASTE!'; $('winSub').textContent='Muestra esta pantalla en recepción para canjear tu premio.';
+  $('prizeName').textContent=prize; $('prizeName').hidden=false; $('btnSpin').hidden=true; $('btnWinClose').hidden=false;
+  burst(260); if(navigator.vibrate) navigator.vibrate([120,60,120,60,240]); render();
+}
+function openWin(){
+  $('dlgStaff').close(); say($('msgWin'),'');
+  $('winTitle').textContent='¡FELICIDADES!'; $('winSub').textContent='Ganaste un premio sorpresa. ¡Gira la ruleta y descubre cuál!';
+  $('prizeName').hidden=true; $('btnSpin').hidden=false; $('btnSpin').disabled=false; $('btnWinClose').hidden=true;
+  if(!$('dlgWin').open) $('dlgWin').showModal(); sizeWheel(); drawWheel(); burst(140);
+}
+$('btnSpin').onclick=async()=>{
+  if(spinning) return; spinning=true; $('btnSpin').disabled=true; say($('msgWin'),'');
+  try{
+    const res=await post({action:'spin',id:client.id});
+    if(!res.ok){ say($('msgWin'),res.error,'err'); $('btnSpin').disabled=false; spinning=false; return; }
+    client=res.client;
+    const idx=Math.max(0,PRIZES.indexOf(res.prize)), a=TAU/5;
+    const base=-Math.PI/2-(idx+.5)*a+(Math.random()-.5)*a*.6;
+    const final=base+(Math.ceil((rot-base)/TAU)+6)*TAU;
+    animateTo(final,reduce?400:5600,()=>{ spinning=false; showResult(res.prize); });
+  }catch(e){ say($('msgWin'),'No pudimos conectar. Intenta de nuevo.','err'); $('btnSpin').disabled=false; spinning=false; }
+};
+$('btnWinClose').onclick=()=>$('dlgWin').close();
 
 init();
 </script>
