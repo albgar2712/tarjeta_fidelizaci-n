@@ -1,0 +1,38 @@
+{
+  "id": "/tarjeta_fidelizaci-n/staff.html",
+  "name": "Brillo Latino – Personal",
+  "short_name": "BL Personal",
+  "description": "Panel del personal de Brillo Latino – Centro de Belleza Spa para gestionar clientes, sellos y premios.",
+  "lang": "es",
+  "dir": "ltr",
+  "start_url": "/tarjeta_fidelizaci-n/staff.html",
+  "scope": "/tarjeta_fidelizaci-n/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A192F",
+  "theme_color": "#182CA0",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/tarjeta_fidelizaci-n/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/tarjeta_fidelizaci-n/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/tarjeta_fidelizaci-n/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
